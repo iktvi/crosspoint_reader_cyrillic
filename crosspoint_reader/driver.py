@@ -182,7 +182,7 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         """Return a flat list of (lpath, size) for all EPUB files on device."""
         results = []
         try:
-            entries = self._http_get_json('/api/files', params={'path': path})
+            entries = self._http_get_json('/api/files', params={'path': path}, timeout=3)
         except Exception as exc:
             self._log(f'[CrossPoint] listing {path} failed: {exc}')
             return results
@@ -211,6 +211,7 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         library = self._build_library_index()
         seen = set()
         total = len(file_list)
+        self._log(f'[CrossPoint] found {total} book(s) on device')
         for i, (lpath, size) in enumerate(file_list):
             key = self._normalize_device_path(lpath)
             seen.add(key)
