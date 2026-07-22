@@ -296,7 +296,7 @@ def upload_file(host, port, upload_path, filename, filepath, chunk_size=16384, d
                 logger=None, timeout=10):
     import socket as _socket
     MAX_RETRIES = 3
-    CHUNK_DELAY = 0.02  # 20ms between chunks to avoid overwhelming the server
+    CHUNK_DELAY = 0.005  # 5ms between chunks
 
     filename = _sanitize_filename(filename)
     size = os.path.getsize(filepath)
