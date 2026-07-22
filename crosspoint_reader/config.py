@@ -29,14 +29,14 @@ PREFS.defaults['fetch_metadata'] = False
 PREFS.defaults['send_to_root'] = False
 PREFS.defaults['upload_template'] = ''
 PREFS.defaults['upload_retries'] = 3
-PREFS.defaults['retry_delay'] = 2
-PREFS.defaults['book_cooldown'] = 0
-PREFS.defaults['socket_timeout'] = 30
+PREFS.defaults['retry_delay'] = 1
+PREFS.defaults['book_cooldown'] = 0.5
+PREFS.defaults['socket_timeout'] = 15
 # Optimizer settings (mirrors the CrossPoint web server optimizer).
 PREFS.defaults['optimize'] = False
 PREFS.defaults['optimize_grayscale'] = True
-PREFS.defaults['optimize_auto_crop'] = False
-PREFS.defaults['optimize_quality'] = 85
+PREFS.defaults['optimize_auto_crop'] = True
+PREFS.defaults['optimize_quality'] = 75
 PREFS.defaults['optimize_split'] = False
 PREFS.defaults['device_target'] = 'auto'  # 'auto' | 'X4' | 'X3'
 
