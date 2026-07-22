@@ -1,5 +1,10 @@
-in/*.zip
-in/extracted/.git
-out/*
-!out/CrossPoint Reader.zip
-.mimocode/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+*.egg
+.mypy_cache/
+.pytest_cache/
+.idea/
+.vscode/
+.DS_Store
