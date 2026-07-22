@@ -1,3 +1,5 @@
 in/*.zip
-out/
+in/extracted/.git
+out/*
+!out/CrossPoint Reader.zip
 .mimocode/
