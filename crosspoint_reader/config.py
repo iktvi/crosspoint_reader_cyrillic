@@ -23,21 +23,21 @@ PREFS = JSONConfig('plugins/crosspoint_reader')
 PREFS.defaults['host'] = '192.168.4.1'
 PREFS.defaults['port'] = 81
 PREFS.defaults['path'] = '/'
-PREFS.defaults['chunk_size'] = 12288
+PREFS.defaults['chunk_size'] = 2048
 PREFS.defaults['debug'] = False
 PREFS.defaults['fetch_metadata'] = False
 PREFS.defaults['send_to_root'] = False
 PREFS.defaults['upload_template'] = ''
 PREFS.defaults['upload_retries'] = 3
-PREFS.defaults['retry_delay'] = 1
-PREFS.defaults['book_cooldown'] = 0.5
-PREFS.defaults['socket_timeout'] = 15
+PREFS.defaults['retry_delay'] = 2
+PREFS.defaults['book_cooldown'] = 1
+PREFS.defaults['socket_timeout'] = 30
 # Optimizer settings (mirrors the CrossPoint web server optimizer).
 PREFS.defaults['optimize'] = False
 PREFS.defaults['optimize_grayscale'] = True
 PREFS.defaults['optimize_auto_crop'] = True
 PREFS.defaults['optimize_quality'] = 75
-PREFS.defaults['optimize_split'] = False
+PREFS.defaults['optimize_split'] = True
 PREFS.defaults['device_target'] = 'auto'  # 'auto' | 'X4' | 'X3'
 
 
