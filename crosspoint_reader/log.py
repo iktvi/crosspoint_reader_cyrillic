@@ -2,7 +2,7 @@ import time
 
 
 _LOG = []
-_MAX_LINES = 200
+_MAX_LINES = 80
 
 
 def add_log(message):

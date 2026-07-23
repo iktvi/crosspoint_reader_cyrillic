@@ -615,7 +615,9 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         )
 
         def _step(tag, message):
-            self._log(f'[CrossPoint][opt] {tag}: {message}')
+            # In non-debug mode, log only summary-level events (skip per-image details).
+            if PREFS['debug'] or tag in ('INFO', 'DONE', 'IMG-ERR'):
+                self._log(f'[CrossPoint][opt] {tag}: {message}')
             if step_cb is not None:
                 try:
                     step_cb(tag, message)

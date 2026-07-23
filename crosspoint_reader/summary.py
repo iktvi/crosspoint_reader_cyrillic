@@ -37,7 +37,9 @@ def begin(title):
 
 
 def step(tag, message):
-    add_log(f'[CrossPoint][opt] {tag}: {message}')
+    # Only log errors and summary events, skip per-image details.
+    if tag in ('INFO', 'DONE', 'IMG-ERR'):
+        add_log(f'[CrossPoint] {message}')
 
 
 def finish(payload):
