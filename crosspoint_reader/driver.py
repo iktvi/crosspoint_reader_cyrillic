@@ -47,6 +47,7 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         self.device_port = None
         self.device_model = None  # 'X3' | 'X4' from /api/status
         self.last_discovery = 0.0
+        self.last_ping = 0.0
         self.report_progress = lambda x, y: x
         self._debug_enabled = False
 
@@ -76,6 +77,11 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
 
     def detect_managed_devices(self, devices_on_system, force_refresh=False):
         if self.is_connected:
+            # Verify the device is still reachable before reporting it.
+            if not self._ping_device():
+                self._log('[CrossPoint] device lost, disconnecting')
+                self.is_connected = False
+                return None
             return self
         debug = PREFS['debug']
         self._debug_enabled = debug
@@ -93,6 +99,22 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         if debug:
             self._log('[CrossPoint] discovery failed')
         return None
+
+    def _ping_device(self):
+        """Quick HTTP check whether the device is still reachable.
+
+        Throttled to at most once every 5 seconds to avoid hammering the
+        device on every Calibre UI refresh.
+        """
+        now = time.time()
+        if now - self.last_ping < 5.0:
+            return True
+        self.last_ping = now
+        try:
+            self._http_get_json('/api/status', timeout=3)
+            return True
+        except Exception:
+            return False
 
     def _detect_device_model(self):
         """Query /api/status for the device model (X3/X4), like the web UI."""
@@ -182,7 +204,7 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         """Return a flat list of (lpath, size) for all EPUB files on device."""
         results = []
         try:
-            entries = self._http_get_json('/api/files', params={'path': path}, timeout=3)
+            entries = self._http_get_json('/api/files', params={'path': path})
         except Exception as exc:
             self._log(f'[CrossPoint] listing {path} failed: {exc}')
             return results
@@ -211,7 +233,6 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         library = self._build_library_index()
         seen = set()
         total = len(file_list)
-        self._log(f'[CrossPoint] found {total} book(s) on device')
         for i, (lpath, size) in enumerate(file_list):
             key = self._normalize_device_path(lpath)
             seen.add(key)
@@ -401,9 +422,9 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         port = self.device_port or PREFS['port']
         upload_path = PREFS['path']
         chunk_size = PREFS['chunk_size']
-        if chunk_size > 12288:
-            self._log(f'[CrossPoint] chunk_size capped to 12288 (was {chunk_size})')
-            chunk_size = 12288
+        if chunk_size > 2048:
+            self._log(f'[CrossPoint] chunk_size capped to 2048 (was {chunk_size})')
+            chunk_size = 2048
         debug = PREFS['debug']
         upload_retries = max(0, int(PREFS['upload_retries']))
         retry_delay = max(0, int(PREFS['retry_delay']))
@@ -668,6 +689,7 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         return p
 
     def delete_books(self, paths, end_session=True):
+        from . import metadata_cache as mc
         norm_paths = [self._normalize_device_path(p) for p in paths]
         self._log(f'[CrossPoint] deleting {len(norm_paths)} books')
         try:
@@ -699,6 +721,8 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         except Exception as exc:
             raise ControlError(desc=f'Delete failed: {exc}')
         self._prune_empty_dirs(norm_paths)
+        # Remove deleted books from metadata cache immediately.
+        mc.remove_many(self._device_id(), norm_paths)
 
     def _prune_empty_dirs(self, deleted_paths):
         """Best-effort removal of directories left empty after a delete.
@@ -753,6 +777,16 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
                     removed += 1
         mc.remove_many(self._device_id(), deleted)
         self._log(f'[CrossPoint] removed {removed} items from device list')
+
+        # Force Calibre to refresh the device book list after deletion.
+        try:
+            from calibre.gui2.ui import get_gui
+            gui = get_gui()
+            if gui is not None:
+                # Refresh the device book list so the on-device markers update.
+                gui.iactions['connect_to_device'].refresh_booklist()
+        except Exception as exc:
+            self._log(f'[CrossPoint] could not refresh booklist: {exc}')
 
     def get_file(self, path, outfile, end_session=True, this_book=None, total_books=None):
         url = self._http_base() + '/download'
