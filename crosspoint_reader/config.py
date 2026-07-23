@@ -33,7 +33,7 @@ PREFS.defaults['retry_delay'] = 2
 PREFS.defaults['book_cooldown'] = 1
 PREFS.defaults['socket_timeout'] = 30
 # Optimizer settings (mirrors the CrossPoint web server optimizer).
-PREFS.defaults['optimize'] = False
+PREFS.defaults['optimize'] = True
 PREFS.defaults['optimize_grayscale'] = True
 PREFS.defaults['optimize_auto_crop'] = False
 PREFS.defaults['optimize_quality'] = 85
