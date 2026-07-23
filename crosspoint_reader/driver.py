@@ -422,9 +422,9 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         port = self.device_port or PREFS['port']
         upload_path = PREFS['path']
         chunk_size = PREFS['chunk_size']
-        if chunk_size > 2048:
-            self._log(f'[CrossPoint] chunk_size capped to 2048 (was {chunk_size})')
-            chunk_size = 2048
+        if chunk_size > 65536:
+            self._log(f'[CrossPoint] chunk_size capped to 65536 (was {chunk_size})')
+            chunk_size = 65536
         debug = PREFS['debug']
         upload_retries = max(0, int(PREFS['upload_retries']))
         retry_delay = max(0, int(PREFS['retry_delay']))

@@ -169,10 +169,7 @@ class WebSocketClient:
             r, _, _ = select.select([self.sock], [], [], 0)
             if not r:
                 break
-            try:
-                opcode, payload = self._read_frame()
-            except Exception:
-                break
+            opcode, payload = self._read_frame()
             if opcode == 0x1:
                 messages.append(payload.decode('utf-8', 'ignore'))
             elif opcode == 0x8:
@@ -299,7 +296,7 @@ def upload_file(host, port, upload_path, filename, filepath, chunk_size=16384, d
                 logger=None, timeout=10):
     import socket as _socket
     MAX_RETRIES = 3
-    CHUNK_DELAY = 0.007  # 7ms between chunks
+    CHUNK_DELAY = 0.002  # 2ms — minimal backpressure, relies on TCP/WS flow control
 
     filename = _sanitize_filename(filename)
     size = os.path.getsize(filepath)
