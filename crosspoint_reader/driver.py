@@ -47,8 +47,6 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         self.device_port = None
         self.device_model = None  # 'X3' | 'X4' from /api/status
         self.last_discovery = 0.0
-        self.last_ping = 0.0
-        self._transferring = False  # True while upload/download is in progress
         self.report_progress = lambda x, y: x
         self._debug_enabled = False
 
@@ -78,11 +76,6 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
 
     def detect_managed_devices(self, devices_on_system, force_refresh=False):
         if self.is_connected:
-            # Verify the device is still reachable before reporting it.
-            if not self._ping_device():
-                self._log('[CrossPoint] device lost, disconnecting')
-                self.is_connected = False
-                return None
             return self
         debug = PREFS['debug']
         self._debug_enabled = debug
@@ -100,24 +93,6 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         if debug:
             self._log('[CrossPoint] discovery failed')
         return None
-
-    def _ping_device(self):
-        """Quick HTTP check whether the device is still reachable.
-
-        Throttled to at most once every 10 seconds. Skipped entirely during
-        active transfers to avoid false disconnections.
-        """
-        if self._transferring:
-            return True
-        now = time.time()
-        if now - self.last_ping < 10.0:
-            return True
-        self.last_ping = now
-        try:
-            self._http_get_json('/api/status', timeout=5)
-            return True
-        except Exception:
-            return False
 
     def _detect_device_model(self):
         """Query /api/status for the device model (X3/X4), like the web UI."""
@@ -421,20 +396,13 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         self._delete_paths_on_device([lpath])
 
     def upload_books(self, files, names, on_card=None, end_session=True, metadata=None):
-        self._transferring = True
-        try:
-            return self._upload_books_impl(files, names, on_card, end_session, metadata)
-        finally:
-            self._transferring = False
-
-    def _upload_books_impl(self, files, names, on_card=None, end_session=True, metadata=None):
         host = self.device_host or PREFS['host']
         port = self.device_port or PREFS['port']
         upload_path = PREFS['path']
         chunk_size = PREFS['chunk_size']
-        if chunk_size > 16384:
-            self._log(f'[CrossPoint] chunk_size capped to 16384 (was {chunk_size})')
-            chunk_size = 16384
+        if chunk_size > 2048:
+            self._log(f'[CrossPoint] chunk_size capped to 2048 (was {chunk_size})')
+            chunk_size = 2048
         debug = PREFS['debug']
         upload_retries = max(0, int(PREFS['upload_retries']))
         retry_delay = max(0, int(PREFS['retry_delay']))
@@ -801,10 +769,9 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
             self._log(f'[CrossPoint] could not refresh booklist: {exc}')
 
     def get_file(self, path, outfile, end_session=True, this_book=None, total_books=None):
-        self._transferring = True
+        url = self._http_base() + '/download'
+        params = urllib.parse.urlencode({'path': path})
         try:
-            url = self._http_base() + '/download'
-            params = urllib.parse.urlencode({'path': path})
             with urllib.request.urlopen(url + '?' + params, timeout=10) as resp:
                 while True:
                     chunk = resp.read(65536)
@@ -813,8 +780,6 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
                     outfile.write(chunk)
         except Exception as exc:
             raise ControlError(desc=f'Failed to download {path}: {exc}')
-        finally:
-            self._transferring = False
 
     def _download_temp(self, path):
         from calibre.ptempfile import PersistentTemporaryFile
