@@ -35,8 +35,8 @@ PREFS.defaults['socket_timeout'] = 30
 # Optimizer settings (mirrors the CrossPoint web server optimizer).
 PREFS.defaults['optimize'] = False
 PREFS.defaults['optimize_grayscale'] = True
-PREFS.defaults['optimize_auto_crop'] = True
-PREFS.defaults['optimize_quality'] = 75
+PREFS.defaults['optimize_auto_crop'] = False
+PREFS.defaults['optimize_quality'] = 85
 PREFS.defaults['optimize_split'] = True
 PREFS.defaults['device_target'] = 'auto'  # 'auto' | 'X4' | 'X3'
 
