@@ -48,6 +48,7 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         self.device_model = None  # 'X3' | 'X4' from /api/status
         self.last_discovery = 0.0
         self.last_ping = 0.0
+        self._transferring = False  # True while upload/download is in progress
         self.report_progress = lambda x, y: x
         self._debug_enabled = False
 
@@ -103,15 +104,17 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
     def _ping_device(self):
         """Quick HTTP check whether the device is still reachable.
 
-        Throttled to at most once every 5 seconds to avoid hammering the
-        device on every Calibre UI refresh.
+        Throttled to at most once every 10 seconds. Skipped entirely during
+        active transfers to avoid false disconnections.
         """
+        if self._transferring:
+            return True
         now = time.time()
-        if now - self.last_ping < 5.0:
+        if now - self.last_ping < 10.0:
             return True
         self.last_ping = now
         try:
-            self._http_get_json('/api/status', timeout=3)
+            self._http_get_json('/api/status', timeout=5)
             return True
         except Exception:
             return False
@@ -418,6 +421,13 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         self._delete_paths_on_device([lpath])
 
     def upload_books(self, files, names, on_card=None, end_session=True, metadata=None):
+        self._transferring = True
+        try:
+            return self._upload_books_impl(files, names, on_card, end_session, metadata)
+        finally:
+            self._transferring = False
+
+    def _upload_books_impl(self, files, names, on_card=None, end_session=True, metadata=None):
         host = self.device_host or PREFS['host']
         port = self.device_port or PREFS['port']
         upload_path = PREFS['path']
@@ -791,9 +801,10 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
             self._log(f'[CrossPoint] could not refresh booklist: {exc}')
 
     def get_file(self, path, outfile, end_session=True, this_book=None, total_books=None):
-        url = self._http_base() + '/download'
-        params = urllib.parse.urlencode({'path': path})
+        self._transferring = True
         try:
+            url = self._http_base() + '/download'
+            params = urllib.parse.urlencode({'path': path})
             with urllib.request.urlopen(url + '?' + params, timeout=10) as resp:
                 while True:
                     chunk = resp.read(65536)
@@ -802,6 +813,8 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
                     outfile.write(chunk)
         except Exception as exc:
             raise ControlError(desc=f'Failed to download {path}: {exc}')
+        finally:
+            self._transferring = False
 
     def _download_temp(self, path):
         from calibre.ptempfile import PersistentTemporaryFile
