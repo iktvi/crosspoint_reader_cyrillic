@@ -74,11 +74,26 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
             return host, port
         return None, None
 
+    def _ping(self):
+        """Return True if the device is reachable via HTTP."""
+        try:
+            self._http_get_json('/api/status', timeout=3)
+            return True
+        except Exception:
+            return False
+
     def detect_managed_devices(self, devices_on_system, force_refresh=False):
-        if self.is_connected:
-            return self
         debug = PREFS['debug']
         self._debug_enabled = debug
+        if self.is_connected:
+            if self._ping():
+                return self
+            self._log('[CrossPoint] device unreachable, disconnecting')
+            self.is_connected = False
+            self.device_host = None
+            self.device_port = None
+            self.device_model = None
+            return None
         if debug:
             self._log('[CrossPoint] detect_managed_devices')
         host, port = self._discover()
@@ -400,9 +415,9 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         port = self.device_port or PREFS['port']
         upload_path = PREFS['path']
         chunk_size = PREFS['chunk_size']
-        if chunk_size > 4096:
-            self._log(f'[CrossPoint] chunk_size capped to 4096 (was {chunk_size})')
-            chunk_size = 4096
+        if chunk_size > 10240:
+            self._log(f'[CrossPoint] chunk_size capped to 10240 (was {chunk_size})')
+            chunk_size = 10240
         debug = PREFS['debug']
         upload_retries = max(0, int(PREFS['upload_retries']))
         retry_delay = max(0, int(PREFS['retry_delay']))
