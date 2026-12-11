@@ -3,6 +3,10 @@
 This plugin adds CrossPoint Reader as a wireless device in Calibre. It uploads
 EPUB files over WebSocket to the CrossPoint web server.
 
+The plugin is built primarily for Cyrillic: Russian file names, authors
+and titles are preserved exactly, with only protocol/path-breaking
+characters replaced by `_`.
+
 Protocol:
 - Connect to ws://<host>:<port>/
 - Send: START:<filename>:<size>:<path>
@@ -54,9 +58,9 @@ enabled (Preferences > Plugins > device config >
   defensive stylesheet is injected, and the archive is re-zipped mimetype-first.
 
 The target screen size comes from the device profile — **X4 = 480×800**,
-**X3 = 528×792** — which is auto-detected from the device's `/api/status`
+**X3 = 528×792**, **X4 Pro = 800×480** — which is auto-detected from the device's `/api/status`
 endpoint on connect (matching the web UI), or can be set manually
-(Auto / X4 / X3) in the plugin settings.
+(Auto / X4 / X3 / X4 Pro) in the plugin settings.
 
 When a transfer starts, a live dialog opens and streams the optimization steps
 as they happen (per book: each image's before→after size, fixes, and upload),
@@ -71,8 +75,8 @@ never blocked.
    **CrossPoint Reader**, and click **Customize plugin**.
 2. Check **Optimize EPUBs before transfer**.
 3. Set the options below it (they enable once the box is checked):
-   - **Device target** — leave on **Auto-detect** to read X3/X4 from the device
-     on connect, or force **X4** / **X3**. Auto-detect falls back to X4 if the
+   - **Device target** — leave on **Auto-detect** to read X3/X4/X4 Pro from the device
+     on connect, or force **X4** / **X3** / **X4 Pro**. Auto-detect falls back to X4 if the
      device can't be queried.
    - **JPEG quality** — 1–100 (default 85). Lower = smaller files.
    - **Convert images to grayscale** — on by default (recommended for e-ink).

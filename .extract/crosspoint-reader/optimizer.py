@@ -31,12 +31,28 @@ import time
 import zipfile
 
 
-# --- Device profiles (short edge x long edge, portrait) ---------------------
+# --- Device profiles (width x height; portrait short x long) ----------------
 DEVICE_PROFILES = {
     'X4': {'width': 480, 'height': 800, 'label': 'X4'},
     'X3': {'width': 528, 'height': 792, 'label': 'X3'},
+    # X4 Pro: ESP32-S3, landscape 800x480 (SSD1677/UC8179/UC8279), GT911 touch.
+    # Detected at boot as 'xteink_x4_pro'.
+    'X4 PRO': {'width': 800, 'height': 480, 'label': 'X4 Pro'},
 }
 DEFAULT_DEVICE = 'X4'
+
+
+def _normalize_target(value):
+    # Case/space/punctuation-insensitive profile key ('xteink_x4_pro' -> 'X4 PRO').
+    if not value:
+        return ''
+    compact = re.sub(r'[^A-Za-z0-9]', '', str(value)).upper()
+    # Longest/most-specific token first so 'X4PRO' beats the bare 'X4'.
+    for key in ('X4 PRO', 'X3', 'X4'):
+        if re.sub(r'[^A-Za-z0-9]', '', key).upper() in compact:
+            return key
+    return compact
+
 
 DEFAULT_JPEG_QUALITY = 85
 
@@ -68,13 +84,14 @@ _COVER_NAME_RE = re.compile(
 
 
 def resolve_profile(device_target, detected_device):
-    """Resolve 'auto' | 'X4' | 'X3' (+ detected model) to a concrete profile dict."""
-    if device_target and device_target.upper() in DEVICE_PROFILES:
-        key = device_target.upper()
-    else:  # 'auto' (or anything unexpected)
-        key = (detected_device or '').upper()
-        if key not in DEVICE_PROFILES:
-            key = DEFAULT_DEVICE
+    """Resolve 'auto' | 'X4' | 'X3' | 'X4 Pro' (+ detected model) to a concrete profile dict."""
+    key = _normalize_target(device_target)
+    if key in DEVICE_PROFILES:
+        return key, DEVICE_PROFILES[key]
+    # 'auto' (or anything unexpected): trust the detected model, else the default.
+    key = _normalize_target(detected_device)
+    if key not in DEVICE_PROFILES:
+        key = DEFAULT_DEVICE
     return key, DEVICE_PROFILES[key]
 
 

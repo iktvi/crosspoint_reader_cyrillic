@@ -36,7 +36,7 @@ PREFS.defaults['optimize_grayscale'] = True
 PREFS.defaults['optimize_auto_crop'] = True
 PREFS.defaults['optimize_quality'] = 75
 PREFS.defaults['optimize_split'] = True
-PREFS.defaults['device_target'] = 'auto'  # 'auto' | 'X4' | 'X3'
+PREFS.defaults['device_target'] = 'auto'  # 'auto' | 'X4' | 'X3' | 'X4 Pro'
 
 
 class CrossPointConfigWidget(QWidget):
@@ -84,6 +84,7 @@ class CrossPointConfigWidget(QWidget):
         self.device_target.addItem('Auto-detect', 'auto')
         self.device_target.addItem('X4 (480×800)', 'X4')
         self.device_target.addItem('X3 (528×792)', 'X3')
+        self.device_target.addItem('X4 Pro (800×480)', 'X4 Pro')
 
         self.host.setText(PREFS['host'])
         self.port.setValue(PREFS['port'])
