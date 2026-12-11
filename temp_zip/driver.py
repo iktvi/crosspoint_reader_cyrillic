@@ -21,7 +21,7 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
     description = 'CrossPoint Reader wireless device'
     supported_platforms = ['windows', 'osx', 'linux']
     author = 'CrossPoint Reader'
-    version = (0, 2, 7)
+    version = (0, 2, 10)
 
     # Fake USB IDs to prevent Calibre from scanning for a physical USB device.
     # CrossPoint Reader connects over WiFi, so we need Calibre to treat this
@@ -284,115 +284,48 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
     def free_space(self, end_session=True):
         return 10 * 1024 * 1024 * 1024, 0, 0
 
-    def _format_upload_path(self, mi, original_name):
-        """Format an upload path using the configured upload template.
+    @staticmethod
+    def _sanitize_filename_component(name):
+        """Make one filename component safe for the device filesystem.
 
-        Returns (subdirs, filename) where subdirs is a list of directory
-        components from the template (may be empty for flat templates).
+        Preserves Unicode/Cyrillic while replacing characters that break
+        Windows paths or the CrossPoint WebSocket protocol (colon is the
+        field separator in the START message). Collapses repeated
+        underscores and strips leading/trailing separators and dots.
         """
-        try:
-            from calibre.library.save_to_disk import config as sconfig, get_components
+        import re
+        s = re.sub(r'[\\/:*?"<>|]', '_', str(name or ''))
+        s = re.sub(r'_+', '_', s).strip('_')
+        s = re.sub(r'\s+', ' ', s).strip()
+        return s.strip('. ')
 
-            def unicode_filename(name):
-                # Preserve Unicode/Cyrillic while replacing path separators
-                # and filesystem/protocol-unsafe characters.
-                import re
-                s = str(name or '')
-                # Characters that break Windows paths or the CrossPoint
-                # WebSocket protocol (colon is the field separator in START).
-                s = re.sub(r'[\\/:*?"<>|]', '_', s)
-                # Collapse repeated underscores and strip leading/trailing ones.
-                s = re.sub(r'_+', '_', s).strip('_')
-                return s
+    def _make_book_filename(self, mi, original_name):
+        """Build the on-device filename: "First Author - Title.ext".
 
-            template = PREFS['upload_template']
-            if not template:
-                template = self.save_template()
-                if not template:
-                    template = sconfig().parse().send_template
-
-            # get_component_metadata sets format_args['id'] = str(book_id),
-            # so we must pass the actual Calibre database ID instead of -1.
-            book_id = mi.id if mi.id is not None else -1
-
-            components = get_components(
-                template, mi, book_id, '%b %Y', 250,
-                unicode_filename, to_lowercase=False,
-                replace_whitespace=False, safe_format=True,
-                last_has_extension=False,
-            )
-
-            components = [c.strip() for c in components if c and c.strip()]
-            if not components:
-                return [], original_name
-
-            ext = os.path.splitext(original_name)[1]
-            filename = components[-1] + ext
-            subdirs = components[:-1]
-            return subdirs, filename
-        except Exception as exc:
-            self._log(f'[CrossPoint] template format failed: {exc}')
-            return [], original_name
-
-    def _dir_exists_on_device(self, name, path):
-        """Return True if directory `name` exists inside `path` on the device."""
-        try:
-            entries = self._http_get_json('/api/files', params={'path': path})
-        except Exception:
-            return False
-        for entry in entries:
-            if entry.get('isDirectory') and entry.get('name') == name:
-                return True
-        return False
-
-    def _mkdir_on_device(self, name, path):
-        """Create a directory on device via POST /mkdir.
-
-        Silently ignores 400 errors (folder already exists). Some firmware
-        versions fail with other codes or time out when the folder exists,
-        so on any error re-check the listing and only raise if the folder
-        really is missing.
-        Uses urllib directly to avoid _http_post_form which wraps all
-        errors as ControlError.
+        Books always go to the device root, so the name carries the whole
+        identity: only the FIRST author is used when a book has several,
+        followed by the title. The result is sanitized for the device (and
+        Windows) filesystem while keeping the original extension.
         """
-        url = self._http_base() + '/mkdir'
-        body = urllib.parse.urlencode({'name': name, 'path': path}).encode('utf-8')
-        req = urllib.request.Request(url, data=body, method='POST',
-                                     headers={'Content-Type': 'application/x-www-form-urlencoded'})
-        try:
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                resp.read()
-        except urllib.error.HTTPError as exc:
-            if exc.code == 400 or self._dir_exists_on_device(name, path):
-                self._log(f'[CrossPoint] mkdir ignored (already exists): {name} in {path}')
-            else:
-                raise ControlError(desc=f'mkdir failed for {name} in {path}: {exc}')
-        except Exception as exc:
-            if self._dir_exists_on_device(name, path):
-                self._log(f'[CrossPoint] mkdir error ignored, folder exists: {name} in {path}: {exc}')
-            else:
-                raise ControlError(desc=f'mkdir failed for {name} in {path}: {exc}')
-
-    def _ensure_dir(self, parent_path, subdirs):
-        """Ensure subdirectories exist under parent_path on device.
-
-        Creates each level individually (one mkdir per component) rather than
-        relying on the device to build a deep path in a single recursive call.
-        A single-level mkdir is the most reliable operation; nested templates
-        like ``Fanfiction/Fandom/Series/title.epub`` failed when the whole path
-        was sent at once. Each level is checked first — some firmware fails
-        or hangs on mkdir of an existing folder — and only created when
-        missing. Returns the full path.
-        """
-        current = parent_path
-        for sub in subdirs:
-            if not self._dir_exists_on_device(sub, current):
-                self._mkdir_on_device(sub, current)
-            if current == '/':
-                current = '/' + sub
-            else:
-                current = current + '/' + sub
-        return current
+        ext = os.path.splitext(original_name)[1] or '.epub'
+        title = str(getattr(mi, 'title', '') or '').strip()
+        authors = list(getattr(mi, 'authors', None) or [])
+        author = str(authors[0]).strip() if authors else ''
+        parts = []
+        for part in (self._sanitize_filename_component(author),
+                     self._sanitize_filename_component(title)):
+            if part:
+                parts.append(part)
+        if not parts:
+            # No usable metadata — fall back to the original file stem.
+            stem = self._sanitize_filename_component(
+                os.path.splitext(os.path.basename(original_name))[0])
+            parts = [stem or 'book']
+        stem = ' - '.join(parts)
+        # Stay well below the 255-character filename limit of most filesystems.
+        if len(stem) > 200:
+            stem = stem[:200].rstrip('. ')
+        return stem + ext
 
     def _delete_paths_on_device(self, paths):
         import json as _json
@@ -410,10 +343,24 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         """Best-effort cleanup for a possibly partial upload."""
         self._delete_paths_on_device([lpath])
 
+    def _file_exists_on_device(self, filename, path):
+        """Return the on-device size of `filename` inside `path`, or None.
+
+        Used to detect a duplicate before uploading so the old copy can be
+        overwritten (the firmware refuses to overwrite an existing file).
+        """
+        try:
+            entries = self._http_get_json('/api/files', params={'path': path})
+        except Exception:
+            return None
+        for entry in entries:
+            if not entry.get('isDirectory') and entry.get('name') == filename:
+                return entry.get('size', 0)
+        return None
+
     def upload_books(self, files, names, on_card=None, end_session=True, metadata=None):
         host = self.device_host or PREFS['host']
         port = self.device_port or PREFS['port']
-        upload_path = PREFS['path']
         chunk_size = PREFS['chunk_size']
         if chunk_size > 10240:
             self._log(f'[CrossPoint] chunk_size capped to 10240 (was {chunk_size})')
@@ -425,12 +372,9 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         socket_timeout = max(5, int(PREFS['socket_timeout']))
         max_attempts = upload_retries + 1
 
-        # Normalize base upload path
-        base_path = upload_path
-        if not base_path.startswith('/'):
-            base_path = '/' + base_path
-        if base_path != '/' and base_path.endswith('/'):
-            base_path = base_path[:-1]
+        # Books always go to the device root: no folders are created on the
+        # reader, every book is a flat file named "First Author - Title".
+        target_dir = '/'
 
         optimize_enabled = bool(PREFS['optimize'])
         opt_profile = None
@@ -458,19 +402,29 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
             else:
                 filepath = infile
             filename = os.path.basename(name)
-            subdirs = []
-            if metadata and i < len(metadata) and not PREFS['send_to_root']:
-                subdirs, filename = self._format_upload_path(metadata[i], filename)
+            if metadata and i < len(metadata):
+                # Flat root-level file named "First Author - Title"; never
+                # uses a template and never creates subfolders.
+                filename = self._make_book_filename(metadata[i], filename)
 
-            if subdirs:
-                target_dir = self._ensure_dir(base_path, subdirs)
-            else:
-                target_dir = base_path
+            lpath = target_dir + filename
 
-            if target_dir == '/':
-                lpath = '/' + filename
-            else:
-                lpath = target_dir + '/' + filename
+            # Handle a file that is already on the device. The firmware rejects
+            # an upload over an existing file, so re-sending it would otherwise
+            # error out and abort the whole batch. By default we just skip the
+            # transfer and record it so it stays marked on-device; when the user
+            # opts into overwriting, we delete the old copy first and re-upload.
+            existing_size = self._file_exists_on_device(filename, target_dir)
+            if existing_size is not None:
+                if not PREFS['overwrite_existing']:
+                    self._log(f'[CrossPoint] {filename} already on device; skipping')
+                    paths.append((lpath, existing_size))
+                    continue
+                self._log(f'[CrossPoint] {filename} already on device; overwriting')
+                try:
+                    self._delete_paths_on_device([lpath])
+                except Exception as exc:
+                    self._log(f'[CrossPoint] pre-overwrite delete failed for {lpath}: {exc}')
 
             # Optionally optimize the EPUB to a temp file before uploading.
             send_path = filepath
@@ -536,9 +490,20 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
                             time.sleep(retry_delay)
 
                 if last_error is not None:
-                    raise ControlError(desc=f'Upload failed for {filename} after '
-                                      f'{max_attempts} attempt(s): {last_error}')
-                paths.append((lpath, os.path.getsize(send_path)))
+                    # A duplicate rejection (the pre-overwrite delete didn't
+                    # take effect, or a race left the file present) should not
+                    # abort the batch: record the file so it is still marked
+                    # on-device and move on to the next book.
+                    if 'exist' in str(last_error).lower():
+                        self._log(f'[CrossPoint] {filename} already on device; '
+                                  f'recording without re-upload')
+                        paths.append((lpath, existing_size if existing_size is not None
+                                      else os.path.getsize(send_path)))
+                    else:
+                        raise ControlError(desc=f'Upload failed for {filename} after '
+                                          f'{max_attempts} attempt(s): {last_error}')
+                else:
+                    paths.append((lpath, os.path.getsize(send_path)))
                 if book_cooldown > 0 and i + 1 < total:
                     time.sleep(book_cooldown)
             finally:
@@ -646,6 +611,10 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
             lpath = location[0]
             length = location[1]
             book = Book('', lpath, size=length, other=info)
+            # Carry the library uuid so Calibre marks the book on-device
+            # immediately (matching books(), which sets it explicitly).
+            if getattr(info, 'uuid', None):
+                book.uuid = info.uuid
             if booklists:
                 booklists[0].add_book(book, replace_metadata=True)
                 self._log(f'[CrossPoint] added to booklist: {lpath}')
@@ -725,15 +694,14 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         Template uploads create per-author/per-series folders; without this,
         deleting the books strands empty folders that later confuse users and
         clutter the device. Walks every ancestor of each deleted book, deepest
-        first, and deletes those whose listing comes back empty. The base
-        upload path and the root are never removed. Failures are logged and
+        first, and deletes those whose listing comes back empty. The root is
+        never removed. Failures are logged and
         ignored — the books themselves are already gone.
         """
-        base = PREFS['path']
-        if not base.startswith('/'):
-            base = '/' + base
-        if base != '/' and base.endswith('/'):
-            base = base[:-1]
+        # Uploads are root-only now, so any folder left above a deleted
+        # book is a leftover from earlier folder-based uploads; prune it if
+        # it has become empty. The root itself is never removed.
+        base = '/'
 
         candidates = set()
         for p in deleted_paths:

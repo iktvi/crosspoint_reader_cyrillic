@@ -14,7 +14,28 @@ Default settings:
 - Auto-discover device via UDP
 - Host fallback: 192.168.4.1
 - Port: 81
-- Upload path: /
+
+## File layout on the device
+
+Books are always sent to the **root** of the reader's storage. The plugin
+never creates folders on the device (no author/series subfolders), and no
+upload template is used. Each file is named:
+
+    First Author - Title.epub
+
+Only the **first** author is used when a book has several. Characters that
+break Windows paths or the transfer protocol (e.g. `:`) are replaced with
+`_`; Cyrillic and other Unicode letters are preserved.
+
+**Duplicates.** The CrossPoint firmware refuses to overwrite an existing
+file, so before each upload the plugin checks whether the book is already
+on the device. By default a duplicate is skipped (and still marked
+"On Device" in Calibre); check **Overwrite file if it already exists on
+the device** in the plugin settings to delete the old copy and re-upload
+it instead.
+
+Old folders left on the device from previous versions are not touched; when
+you delete such a book from Calibre, now-empty parent folders are removed.
 
 ## Optimizer
 
