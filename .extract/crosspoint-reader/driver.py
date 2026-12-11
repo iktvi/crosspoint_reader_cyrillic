@@ -45,7 +45,7 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         self.is_connected = False
         self.device_host = None
         self.device_port = None
-        self.device_model = None  # 'X3' | 'X4' | 'X4 Pro' from /api/status
+        self.device_model = None  # 'X3' | 'X4' | 'X4 Pro' | 'X4 Classic' from /api/status
         self.last_discovery = 0.0
         self.report_progress = lambda x, y: x
         self._debug_enabled = False
@@ -110,7 +110,7 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         return None
 
     def _detect_device_model(self):
-        """Query /api/status for the device model (X3/X4/X4 Pro), like the web UI."""
+        """Query /api/status for the device model (X3/X4/X4 Pro/X4 Classic), like the web UI."""
         try:
             status = self._http_get_json('/api/status', timeout=4)
             model = (status or {}).get('device')
@@ -126,17 +126,25 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
 
     @staticmethod
     def _normalize_model_key(model):
-        """Map a firmware device token ('xteink_x4_pro', 'X4', ...) to a known profile key."""
+        """Map a firmware device token ('xteink_x4_pro', 'xteink_x4_classic', 'X4', ...) to a known profile key."""
         import re as _re
         compact = _re.sub(r'[^A-Za-z0-9]', '', str(model or '')).upper()
-        for key in ('X4 PRO', 'X3', 'X4'):
+        if 'X4CLASSIC' in compact or 'X4C' in compact:
+            return 'X4 CLASSIC'
+        if 'X4PRO' in compact:
+            return 'X4 PRO'
+        for key in ('X3', 'X4'):
             if _re.sub(r'[^A-Za-z0-9]', '', key).upper() in compact:
                 return key
         return
 
     @staticmethod
     def _model_display_name(key):
-        return 'X4 Pro' if key == 'X4 PRO' else key
+        if key == 'X4 PRO':
+            return 'X4 Pro'
+        if key == 'X4 CLASSIC':
+            return 'X4 Classic'
+        return key
 
     def open(self, connected_device, library_uuid):
         if not self.is_connected:

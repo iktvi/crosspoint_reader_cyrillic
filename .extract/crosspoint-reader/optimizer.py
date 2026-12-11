@@ -4,7 +4,7 @@ This is a Python port of the client-side optimizer that ships in the CrossPoint
 web server (``FilesPage.html``). It mirrors the "core" optimization path used by
 the device's web UI when no manual per-image splitting is selected:
 
-    * resolve a device profile (X4 = 480x800, X3 = 528x792, portrait short x long)
+    * resolve a device profile (X4 = 480x800, X3 = 528x792, X4 Pro / X4 Classic = 800x480)
     * for every raster image inside the EPUB:
         - optional auto-crop of uniform margins
         - scale to fit the device screen (preserving aspect ratio)
@@ -38,6 +38,9 @@ DEVICE_PROFILES = {
     # X4 Pro: ESP32-S3, landscape 800x480 (SSD1677/UC8179/UC8279), GT911 touch.
     # Detected at boot as 'xteink_x4_pro'.
     'X4 PRO': {'width': 800, 'height': 480, 'label': 'X4 Pro'},
+    # X4 Classic: ESP32-S3, landscape 800x480 (SSD1677/UC8179/UC8279), buttons-only
+    # (no touch, no frontlight). Detected at boot as 'xteink_x4_classic'.
+    'X4 CLASSIC': {'width': 800, 'height': 480, 'label': 'X4 Classic'},
 }
 DEFAULT_DEVICE = 'X4'
 
@@ -47,8 +50,12 @@ def _normalize_target(value):
     if not value:
         return ''
     compact = re.sub(r'[^A-Za-z0-9]', '', str(value)).upper()
-    # Longest/most-specific token first so 'X4PRO' beats the bare 'X4'.
-    for key in ('X4 PRO', 'X3', 'X4'):
+    # Longest/most-specific token first so 'X4PRO'/'X4CLASSIC' beat the bare 'X4'.
+    if 'X4CLASSIC' in compact or 'X4C' in compact:
+        return 'X4 CLASSIC'
+    if 'X4PRO' in compact:
+        return 'X4 PRO'
+    for key in ('X3', 'X4'):
         if re.sub(r'[^A-Za-z0-9]', '', key).upper() in compact:
             return key
     return compact

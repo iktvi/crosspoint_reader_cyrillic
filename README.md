@@ -1,6 +1,6 @@
 # CrossPoint Reader — плагин для Calibre
 
-Беспроводной обмен книгами между **Calibre** и электронным ридером **CrossPoint Reader** (X3 / X4 / X4 Pro) по WiFi через WebSocket.
+Беспроводной обмен книгами между **Calibre** и электронным ридером **CrossPoint Reader** (X3 / X4 / X4 Pro / X4 Classic) по WiFi через WebSocket.
 
 > **Основная целевая аудитория — кирилица.** Это, по сути, Calibre-плагин для русскоязычных пользователей CrossPoint: русские имена файлов, авторов и названий сохраняются дословно, только символы, ломающие протокол или файловую систему, заменяются нижним подчёркиванием. Если вы читаете преимущественно по-русски — это плагин именно для вас.
 
@@ -9,7 +9,7 @@
 - **Автообнаружение устройства** через UDP broadcast — IP вручную вводить не нужно
 - **Загрузка EPUB по WiFi** через WebSocket, с учётом русских имён файлов
 - **Оптимизация EPUB перед отправкой** (по аналогии с оптимизатором web UI устройства):
-  - масштабирование изображений под разрешение устройства (X3 / X4 / X4 Pro);
+  - масштабирование изображений под разрешение устройства (X3 / X4 / X4 Pro / X4 Classic);
   - конвертация в градации серого и сжатие JPEG с настраиваемым качеством;
   - автообрезка одинаковых полей вокруг изображений;
   - экспорт контейнера в виде валидного EPUB (переименование изображений, фиксация media-type и cover, инъекция defensive-стиля)
@@ -36,8 +36,8 @@ git clone https://github.com/iktvi/crosspoint_reader.git
 cd crosspoint_reader
 
 # Собрать ZIP с исходниками плагина
-# (файлы лежат в .extract/crosspoint-reader/; в ZIP только они)
-python -m zipfile -c CrossPoint_Reader_FIXED.zip .extract/crosspoint-reader/*
+# (файлы лежат в .extract/crosspoint-reader/; в ZIP только они, без __pycache__)
+python -c "import zipfile; z = zipfile.ZipFile('CrossPoint_Reader_FIXED.zip', 'w', zipfile.ZIP_DEFLATED); files = ['README.md','__init__.py','config.py','driver.py','log.py','metadata_cache.py','optimizer.py','summary.py','textsplit.py','ws_client.py']; [z.write('.extract/crosspoint-reader/' + f, f) for f in files]; z.close()"
 ```
 
 ### Устройство
@@ -63,7 +63,7 @@ python -m zipfile -c CrossPoint_Reader_FIXED.zip .extract/crosspoint-reader/*
 | Параметр | По умолчанию | Описание |
 |----------|--------------|----------|
 | **Optimize EPUBs** | вкл | Оптимизировать EPUB перед отправкой |
-| **Device target** | Auto | Auto / X4 (480×800) / X3 (528×792) / X4 Pro (800×480) |
+| **Device target** | Auto | Auto / X4 (480×800) / X3 (528×792) / X4 Pro (800×480) / X4 Classic (800×480) |
 | **JPEG quality** | `75%` | Качество JPEG-сжатия |
 | **Convert to grayscale** | вкл | Конвертация изображений в градации серого |
 | **Auto-crop margins** | вкл | Обрезка одинаковых полей вокруг изображений |
@@ -98,6 +98,7 @@ python -m zipfile -c CrossPoint_Reader_FIXED.zip .extract/crosspoint-reader/*
 - **X3** (528×792) — проверено
 - **X4** (480×800) — проверено
 - **X4 Pro** (800×480) — поддержка добавлена: распознаётся по /api/status и оптимизируется
+- **X4 Classic** (800×480) — поддержка добавлена: тот же экран (SSD1677/UC8179/UC8279), только кнопки — без сенсора и подсветки
 
 ## Лицензия
 
