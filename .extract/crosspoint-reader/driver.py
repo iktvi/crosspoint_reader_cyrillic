@@ -155,15 +155,37 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         host = self.device_host or PREFS['host']
         return 'crosspoint-' + host.replace('.', '-')
 
-    def _http_get_json(self, path, params=None, timeout=5):
+    def _http_get_json(self, path, params=None, timeout=5, safe_slash=True):
         url = self._http_base() + path
         if params:
-            url += '?' + urllib.parse.urlencode(params)
+            if safe_slash:
+                query_parts = []
+                for k, v in params.items():
+                    if k == 'path':
+                        val = urllib.parse.quote(str(v), safe='/')
+                    else:
+                        val = urllib.parse.quote(str(v))
+                    query_parts.append(f"{k}={val}")
+                url += '?' + '&'.join(query_parts)
+            else:
+                url += '?' + urllib.parse.urlencode(params)
         try:
             with urllib.request.urlopen(url, timeout=timeout) as resp:
                 data = resp.read().decode('utf-8', 'ignore')
         except Exception as exc:
-            raise ControlError(desc=f'HTTP request failed: {exc}')
+            # If it fails and we were using safe_slash, try without it
+            if safe_slash:
+                try:
+                    url_no_safe = self._http_base() + path
+                    if params:
+                        url_no_safe += '?' + urllib.parse.urlencode(params)
+                    with urllib.request.urlopen(url_no_safe, timeout=timeout) as resp:
+                        data = resp.read().decode('utf-8', 'ignore')
+                    return json.loads(data)
+                except Exception:
+                    raise ControlError(desc=f'HTTP request failed (tried both safe and unsafe slashes): {exc}')
+            else:
+                raise ControlError(desc=f'HTTP request failed: {exc}')
         try:
             import json
             return json.loads(data)
@@ -172,7 +194,15 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
 
     def _http_post_form(self, path, data, timeout=5):
         url = self._http_base() + path
-        body = urllib.parse.urlencode(data).encode('utf-8')
+        # We must encode the 'path' parameter without encoding slashes as %2F.
+        query_parts = []
+        for k, v in data.items():
+            if k == 'path':
+                val = urllib.parse.quote(str(v), safe='/')
+            else:
+                val = urllib.parse.quote(str(v))
+            query_parts.append(f"{k}={val}")
+        body = '&'.join(query_parts).encode('utf-8')
         req = urllib.request.Request(url, data=body, method='POST',
                                      headers={'Content-Type': 'application/x-www-form-urlencoded'})
         try:
@@ -219,6 +249,23 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         if oncard is not None:
             return BookList(None, None, None)
         from . import metadata_cache as mc
+        # Ensure the device is reachable before reading anything.
+        if not self.is_connected or not self._ping():
+            self._log('[CrossPoint] ensuring device connection')
+            self.is_connected = False
+            self.device_host = None
+            self.device_port = None
+            self.device_model = None
+            self.last_discovery = 0.0
+            host, port = self._discover()
+            if not host:
+                raise ControlError(desc='Device is not reachable')
+            self.device_host = host
+            self.device_port = port
+            self.is_connected = True
+            self._detect_device_model()
+            if not self._ping():
+                raise ControlError(desc='Device discovered but not responding to HTTP')
         file_list = self._list_files_recursive('/')
         bl = BookList(None, None, None)
         fetch_metadata = PREFS['fetch_metadata']
@@ -227,44 +274,53 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         seen = set()
         total = len(file_list)
         for i, (lpath, size) in enumerate(file_list):
-            key = self._normalize_device_path(lpath)
-            seen.add(key)
-            if total:
-                self.report_progress(i / float(total), 'Reading books on device...')
-            meta = None
-            # Prefer the cache: a book sent from this machine is recognized
-            # instantly (with its library uuid) so Calibre marks it on-device
-            # without re-downloading. Size guards against a changed file.
-            entry = mc.get_entry(device_id, key)
-            if entry and entry.get('size') == size:
-                meta = Metadata(
-                    entry.get('title') or os.path.splitext(os.path.basename(lpath))[0],
-                    list(entry.get('authors') or []))
-                if entry.get('uuid'):
-                    meta.uuid = entry['uuid']
-            # Match the filename against the local library by title (no download).
-            # A book can only be "on device" if it is in the library, so this
-            # marks side-loaded books instantly when their name matches.
-            if meta is None and library is not None:
-                m = self._match_from_library(library, lpath)
-                if m is not None:
-                    meta = m
-                    mc.put_many(device_id,
-                                [(key, mc.entry_from_metadata(size, m))])
-            # Last resort, opt-in: download the EPUB to read its exact identity,
-            # for library books whose on-device filename doesn't match the title.
-            if meta is None and fetch_metadata:
-                m = self._fetch_epub_identity(lpath)
-                if m is not None:
-                    meta = m
-                    mc.put_many(device_id,
-                                [(key, mc.entry_from_metadata(size, m))])
-            if meta is None:
-                meta = Metadata(os.path.splitext(os.path.basename(lpath))[0], [])
-            book = Book('', lpath, size=size, other=meta)
-            if getattr(meta, 'uuid', None):
-                book.uuid = meta.uuid
-            bl.add_book(book, replace_metadata=True)
+            try:
+                key = self._normalize_device_path(lpath)
+                seen.add(key)
+                if total:
+                    self.report_progress(i / float(total), 'Reading books on device...')
+                meta = None
+                # Prefer the cache: a book sent from this machine is recognized
+                # instantly (with its library uuid) so Calibre marks it on-device
+                # without re-downloading. Size guards against a changed file.
+                entry = mc.get_entry(device_id, key)
+                if entry and entry.get('size') == size:
+                    meta = Metadata(
+                        entry.get('title') or os.path.splitext(os.path.basename(lpath))[0],
+                        list(entry.get('authors') or []))
+                    if entry.get('uuid'):
+                        meta.uuid = entry['uuid']
+                # Match the filename against the local library by title (no download).
+                # A book can only be "on device" if it is in the library, so this
+                # marks side-loaded books instantly when their name matches.
+                if meta is None and library is not None:
+                    m = self._match_from_library(library, lpath)
+                    if m is not None:
+                        meta = m
+                        mc.put_many(device_id,
+                                    [(key, mc.entry_from_metadata(size, m))])
+                # Last resort, opt-in: download the EPUB to read its exact identity,
+                # for library books whose on-device filename doesn't match the title.
+                if meta is None and fetch_metadata:
+                    m = self._fetch_epub_identity(lpath)
+                    if m is not None:
+                        meta = m
+                        mc.put_many(device_id,
+                                    [(key, mc.entry_from_metadata(size, m))])
+                if meta is None:
+                    meta = Metadata(os.path.splitext(os.path.basename(lpath))[0], [])
+                book = Book('', lpath, size=size, other=meta)
+                if getattr(meta, 'uuid', None):
+                    book.uuid = meta.uuid
+                bl.add_book(book, replace_metadata=True)
+            except Exception as exc:
+                self._log(f'[CrossPoint] could not process {lpath}: {exc}')
+                try:
+                    meta = Metadata(os.path.splitext(os.path.basename(lpath))[0], [])
+                    book = Book('', lpath, size=size, other=meta)
+                    bl.add_book(book, replace_metadata=True)
+                except Exception:
+                    pass
         if total:
             self.report_progress(1.0, 'Reading books on device...')
         # Forget files that are no longer on the device.
@@ -756,14 +812,17 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         normalized_path = self._normalize_device_path(path)
         self._log(f'[CrossPoint] downloading file: {normalized_path}')
         
-        url = self._http_base() + '/download'
-        params = urllib.parse.urlencode({'path': normalized_path})
-        full_url = url + '?' + params
+        base_url = self._http_base() + '/download'
+        
+        # We use quote with safe='/' to ensure that slashes are NOT encoded as %2F.
+        # Many embedded web servers fail to decode %2F back to / in the query string.
+        encoded_path = urllib.parse.quote(normalized_path, safe='/')
+        full_url = f"{base_url}?path={encoded_path}"
         
         self._log(f'[CrossPoint] request URL: {full_url}')
         
         try:
-            with urllib.request.urlopen(full_url, timeout=10) as resp:
+            with urllib.request.urlopen(full_url, timeout=60) as resp:
                 while True:
                     chunk = resp.read(65536)
                     if not chunk:
@@ -781,10 +840,35 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         tf.seek(0)
         return tf
 
+    def prepare_addable_books(self, paths):
+        """Download device books to local temp files for the Adder.
+
+        Calibre's "Add books to library" flow scans the paths returned here
+        with os.access() and reads metadata from the files, so device paths
+        cannot be returned as-is. Each path is downloaded to a temp file with
+        the same extension; on failure the position in the returned list is a
+        triple (original_path, exception, traceback).
+        """
+        import traceback
+        from calibre.ptempfile import PersistentTemporaryFile
+
+        result = []
+        for path in paths:
+            lpath = self._normalize_device_path(path)
+            ext = os.path.splitext(lpath)[1]
+            try:
+                with PersistentTemporaryFile(suffix=ext) as tf:
+                    self.get_file(lpath, tf)
+                    name = tf.name
+                result.append(name)
+            except Exception as exc:
+                self._log(f'[CrossPoint] could not prepare {lpath} for add: {exc}')
+                result.append((path, exc, traceback.format_exc()))
+        return result
+
     @staticmethod
     def _norm_title(text):
-        from calibre.utils.filenames import ascii_filename
-        return ascii_filename(text or '').strip().lower()
+        return ' '.join((text or '').lower().split())
 
     def _build_library_index(self):
         """Index the current library as normalized-title -> [book_id].
@@ -823,7 +907,11 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         stem = os.path.splitext(os.path.basename(lpath))[0]
         candidates = list(index.get(self._norm_title(stem), ()))
         if not candidates and ' - ' in stem:
-            candidates = list(index.get(self._norm_title(stem.rsplit(' - ', 1)[0]), ()))
+            # Format is "Author - Title": try the part after the last " - "
+            candidates = list(index.get(self._norm_title(stem.rsplit(' - ', 1)[1]), ()))
+            # Fallback: try the part before (in case it is "Title - Author")
+            if not candidates:
+                candidates = list(index.get(self._norm_title(stem.rsplit(' - ', 1)[0]), ()))
         if not candidates:
             return None
         if len(candidates) > 1:
