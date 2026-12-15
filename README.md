@@ -23,7 +23,7 @@
 
 ### Из готового архива (рекомендуется)
 
-1. Скачайте последний релиз `CrossPoint_Reader_FIXED.zip`
+1. Скачайте последний релиз `CrossPoint_Reader_vX.Y.Z.zip`
 2. В Calibre: **Настройки** → **Плагины** → **Загрузить плагин из файла**
 3. Выберите ZIP
 4. Перезапустите Calibre
@@ -36,8 +36,9 @@ git clone https://github.com/iktvi/crosspoint_reader.git
 cd crosspoint_reader
 
 # Собрать ZIP с исходниками плагина
-# (файлы лежат в .extract/crosspoint-reader/; в ZIP только они, без __pycache__)
-python -c "import zipfile; z = zipfile.ZipFile('CrossPoint_Reader_FIXED.zip', 'w', zipfile.ZIP_DEFLATED); files = ['README.md','__init__.py','config.py','driver.py','log.py','metadata_cache.py','optimizer.py','summary.py','textsplit.py','ws_client.py']; [z.write('.extract/crosspoint-reader/' + f, f) for f in files]; z.close()"
+# (исходники лежат в .extract/crosspoint-reader/; версия берётся из driver.py,
+#  в ZIP попадают только .py-файлы плагина и его README, без __pycache__)
+python build.py
 ```
 
 ### Устройство
@@ -90,7 +91,9 @@ python -c "import zipfile; z = zipfile.ZipFile('CrossPoint_Reader_FIXED.zip', 'w
 │   ├── metadata_cache.py         #   кеш метаданных
 │   ├── summary.py                #   лог событий оптимизации
 │   └── ...
-└── CrossPoint_Reader_FIXED.zip   # последний релиз плагина
+├── LICENSE                       # MIT
+├── build.py                      # сборка релизного ZIP
+└── CrossPoint_Reader_v0.2.10.zip # последний релиз плагина
 ```
 
 ## Поддерживаемые устройства
