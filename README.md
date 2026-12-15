@@ -32,7 +32,7 @@
 
 ```bash
 # Клонировать репозиторий
-git clone https://github.com/iktvi/crosspoint_reader.git
+git clone https://github.com/iktvi/crosspoint_reader_cyrillic.git
 cd crosspoint_reader
 
 # Собрать ZIP с исходниками плагина

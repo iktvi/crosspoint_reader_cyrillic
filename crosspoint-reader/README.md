@@ -121,7 +121,7 @@ identity, then caches it. Most setups never need it — leave it off unless some
 library books still aren't marked.
 
 Install:
-1. Download the latest release from the [releases page](https://github.com/iktvi/crosspoint_reader/releases) (or zip the contents of this directory).
+1. Download the latest release from the [releases page](https://github.com/iktvi/crosspoint_reader_cyrillic/releases) (or zip the contents of this directory).
 2. In Calibre: Preferences > Plugins > Load plugin from file.
 3. The device should appear in Calibre once it is discoverable on the network.
 
