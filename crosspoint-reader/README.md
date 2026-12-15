@@ -50,8 +50,8 @@ enabled (Preferences > Plugins > device config >
 "Optimize EPUBs before transfer"), each EPUB is processed before upload:
 
 - Every image is scaled to fit the device screen, converted to grayscale, and
-  re-encoded as JPEG (quality configurable, default 85). Optional auto-crop trims
-  uniform page margins.
+  re-encoded as JPEG (quality configurable, default 75). Auto-crop (on by
+  default) trims uniform page margins.
 - The container is rewritten: raster images are renamed to `.jpg`, stale `<img>`
   width/height are stripped, SVG covers/wrapped images are unwrapped, OPF
   media-types and cover meta are fixed, the NCX identifier is synced, a small
@@ -62,10 +62,11 @@ The target screen size comes from the device profile — **X4 = 480×800**,
 endpoint on connect (matching the web UI), or can be set manually
 (Auto / X4 / X3 / X4 Pro / X4 Classic) in the plugin settings.
 
-When a transfer starts, a live dialog opens and streams the optimization steps
-as they happen (per book: each image's before→after size, fixes, and upload),
-then finishes with the totals. When several books are sent at once they are
-processed in turn in the same dialog, which ends with combined totals. If
+- Large paragraphs and chapters are split to fit the firmware's limited memory
+  (~380 KB), and embedded fonts are removed (Split text, on by default).
+
+Optimization runs in the background: progress and totals are written to the
+plugin log, visible in the **Log** field of the plugin settings dialog. If
 optimization fails for a book, the original is sent unchanged so a transfer is
 never blocked.
 
@@ -78,19 +79,19 @@ never blocked.
    - **Device target** — leave on **Auto-detect** to read X3/X4/X4 Pro/X4 Classic from the device
      on connect, or force **X4** / **X3** / **X4 Pro** / **X4 Classic**. Auto-detect falls back to X4 if the
      device can't be queried.
-   - **JPEG quality** — 1–100 (default 85). Lower = smaller files.
+   - **JPEG quality** — 1–100 (default 75). Lower = smaller files.
    - **Convert images to grayscale** — on by default (recommended for e-ink).
-   - **Auto-crop uniform margins** — off by default; trims solid page borders.
+   - **Auto-crop uniform margins** — on by default; trims solid page borders.
+   - **Split large chapters/paragraphs** — on by default; splits oversized
+     paragraphs/chapters for the low-memory firmware and removes embedded fonts.
 4. Click **OK**, then **restart Calibre** if it was already running so the new
    settings take effect.
 5. Send a book to the device as usual (right-click → *Send to device*, or the
    **Send to device** toolbar button). The EPUB is optimized just before upload.
-6. As the transfer runs, a **live dialog** opens and streams each step — per
-   book, the images processed/cropped and fixes applied — and ends with the
-   combined totals (and a **Close** button). Selecting multiple books processes
-   them one after another in the same dialog. The same steps are also written to
-   the plugin **Log** (visible in the config dialog when **Enable debug logging**
-   is on).
+6. As the transfer runs, optimization progress and the final summary are
+   written to the plugin **Log** (the **Log** field in the plugin settings
+   dialog). Selecting multiple books processes them one after another; the
+   summary shows combined totals.
 
 To turn the feature off, uncheck **Optimize EPUBs before transfer** — books are
 then sent exactly as Calibre exports them.
@@ -120,7 +121,7 @@ identity, then caches it. Most setups never need it — leave it off unless some
 library books still aren't marked.
 
 Install:
-1. Download the latest release from the [releases page](https://github.com/crosspoint-reader/calibre-plugins/releases) (or zip the contents of this directory).
+1. Download the latest release from the [releases page](https://github.com/iktvi/crosspoint_reader/releases) (or zip the contents of this directory).
 2. In Calibre: Preferences > Plugins > Load plugin from file.
 3. The device should appear in Calibre once it is discoverable on the network.
 

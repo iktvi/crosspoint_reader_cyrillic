@@ -48,7 +48,9 @@ class CrossPointConfigWidget(QWidget):
         self.port = QSpinBox(self)
         self.port.setRange(1, 65535)
         self.chunk_size = QSpinBox(self)
-        self.chunk_size.setRange(512, 65536)
+        # The device firmware rejects WS frames larger than 10240 bytes;
+        # the driver caps the value anyway, so don't offer bigger ones.
+        self.chunk_size.setRange(512, 10240)
         self.upload_retries = QSpinBox(self)
         self.upload_retries.setRange(0, 10)
         self.retry_delay = QSpinBox(self)

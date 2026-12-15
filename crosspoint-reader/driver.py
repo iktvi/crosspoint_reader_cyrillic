@@ -738,8 +738,14 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         try:
             status = self._delete_paths_on_device(norm_paths)
             self._log(f'[CrossPoint] batch delete OK: {status}')
+        except urllib.error.HTTPError as exc:
+            # Server answered with an error status — report it, no point retrying.
+            err_body = exc.read().decode('utf-8', 'ignore') if exc.fp else ''
+            self._log(f'[CrossPoint] delete error {exc.code}: {err_body}')
+            raise ControlError(desc=f'Delete failed: {exc.code} {err_body}')
         except (urllib.error.URLError, OSError) as exc:
             # Device dropped connection — delete in small batches with delay.
+            # (HTTPError is a URLError subclass, so it must be caught above.)
             self._log(f'[CrossPoint] batch delete failed ({exc}), trying in batches of 5')
             batch_size = 5
             for i in range(0, len(norm_paths), batch_size):
@@ -757,10 +763,6 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
                         time.sleep(0.1)
                 if i + batch_size < len(norm_paths):
                     time.sleep(0.2)
-        except urllib.error.HTTPError as exc:
-            err_body = exc.read().decode('utf-8', 'ignore') if exc.fp else ''
-            self._log(f'[CrossPoint] delete error {exc.code}: {err_body}')
-            raise ControlError(desc=f'Delete failed: {exc.code} {err_body}')
         except Exception as exc:
             raise ControlError(desc=f'Delete failed: {exc}')
         self._prune_empty_dirs(norm_paths)
