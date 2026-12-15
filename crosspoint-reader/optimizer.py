@@ -666,13 +666,11 @@ def optimize_epub(in_path, out_path, profile, opts, log_fn=None):
                     zout.writestr(n, text.encode('utf-8'),
                                   compress_type=zipfile.ZIP_DEFLATED)
                 elif low.endswith('.opf'):
-                    before = summary['fixes']
                     text = _decode_text(data)
                     text = _rename_basename_refs(text)
                     text = _fix_opf(text, log)
                     zout.writestr(n, text.encode('utf-8'),
                                   compress_type=zipfile.ZIP_DEFLATED)
-                    summary['fixes'] = max(summary['fixes'], before)
                 elif low.endswith('.ncx'):
                     text = _decode_text(data)
                     text = _rename_basename_refs(text)

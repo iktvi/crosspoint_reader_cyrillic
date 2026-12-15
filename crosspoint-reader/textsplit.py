@@ -24,6 +24,7 @@ is unchanged and falls back to the untouched input on any error, so a transfer
 is never blocked or corrupted by this pass.
 """
 
+import os
 import posixpath
 import re
 import zipfile
@@ -475,18 +476,24 @@ def _split_epub_text(path, log, result, profile=None, opts=None):
     entries[opf_name] = opf.encode('utf-8')
 
     tmp = path + '.split-tmp'
-    with zipfile.ZipFile(tmp, 'w') as zout:
-        if 'mimetype' in entries:
-            zout.writestr('mimetype', entries['mimetype'], compress_type=zipfile.ZIP_STORED)
-        for n in order:
-            if n == 'mimetype':
-                continue
-            zout.writestr(n, entries[n], compress_type=zipfile.ZIP_DEFLATED)
-        for n in entries:
-            if n not in order and n != 'mimetype':
+    try:
+        with zipfile.ZipFile(tmp, 'w') as zout:
+            if 'mimetype' in entries:
+                zout.writestr('mimetype', entries['mimetype'], compress_type=zipfile.ZIP_STORED)
+            for n in order:
+                if n == 'mimetype':
+                    continue
                 zout.writestr(n, entries[n], compress_type=zipfile.ZIP_DEFLATED)
-
-    import os
-    os.replace(tmp, path)
+            for n in entries:
+                if n not in order and n != 'mimetype':
+                    zout.writestr(n, entries[n], compress_type=zipfile.ZIP_DEFLATED)
+        os.replace(tmp, path)
+    except Exception:
+        # Leave the original EPUB untouched; never strand the temp file.
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
     if result['paras']:
         log('SPLIT', 'split oversized paragraphs in %d file(s)' % result['paras'])

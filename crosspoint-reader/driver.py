@@ -358,9 +358,11 @@ class CrossPointDevice(DeviceConfig, DevicePlugin):
         return None, None
 
     def total_space(self, end_session=True):
+        # Placeholder: the firmware does not report storage capacity.
         return 10 * 1024 * 1024 * 1024, 0, 0
 
     def free_space(self, end_session=True):
+        # Placeholder: the firmware does not report storage capacity.
         return 10 * 1024 * 1024 * 1024, 0, 0
 
     @staticmethod

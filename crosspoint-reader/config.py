@@ -158,7 +158,7 @@ class CrossPointConfigWidget(QWidget):
 
         self.log_view = QPlainTextEdit(self)
         self.log_view.setReadOnly(True)
-        self.log_view.setPlaceholderText('Discovery log will appear here when debug is enabled.')
+        self.log_view.setPlaceholderText('Plugin log: transfer and optimization events.')
         self._refresh_logs()
 
         refresh_btn = QPushButton('Refresh Log', self)

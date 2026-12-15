@@ -292,63 +292,63 @@ def _sanitize_filename(name):
     return s or 'untitled'
 
 
-def upload_file(host, port, upload_path, filename, filepath, chunk_size=16384, debug=False, progress_cb=None,
-                logger=None, timeout=10):
-    import socket as _socket
-    MAX_RETRIES = 3
-    CHUNK_DELAY = 0.02  # 20ms between chunks to avoid overwhelming the server
+# Delay between chunks to avoid overwhelming the device's web server.
+CHUNK_DELAY = 0.02
 
+
+def upload_file(host, port, upload_path, filename, filepath, chunk_size=10240, debug=False, progress_cb=None,
+                logger=None, timeout=10):
+    """Upload one file over WebSocket. Single attempt.
+
+    Retries are owned by the driver (``driver.upload_books``), which resends
+    the whole book with its own delay/progress/cleanup logic.
+    """
     filename = _sanitize_filename(filename)
     size = os.path.getsize(filepath)
     upload_started = False
 
-    for attempt in range(1, MAX_RETRIES + 1):
-        client = WebSocketClient(host, port, timeout=timeout, debug=debug, logger=logger)
-        try:
-            client.connect()
-            start = f'START:{filename}:{size}:{upload_path}'
-            client._log('Sending START', start)
-            client.send_text(start)
+    client = WebSocketClient(host, port, timeout=timeout, debug=debug, logger=logger)
+    try:
+        client.connect()
+        start = f'START:{filename}:{size}:{upload_path}'
+        client._log('Sending START', start)
+        client.send_text(start)
 
+        msg = client.read_text()
+        client._log('Received', msg)
+        if not msg:
+            raise WebSocketError('Unexpected response: <empty>')
+        if msg.startswith('ERROR'):
+            raise WebSocketError(msg)
+        if msg != 'READY':
+            raise WebSocketError('Unexpected response: ' + msg)
+
+        sent = 0
+        with open(filepath, 'rb') as f:
+            while True:
+                chunk = f.read(chunk_size)
+                if not chunk:
+                    break
+                upload_started = True
+                client.send_binary(chunk)
+                sent += len(chunk)
+                if progress_cb:
+                    progress_cb(sent, size)
+                client.drain_messages()
+                time.sleep(CHUNK_DELAY)
+
+        # Wait for DONE or ERROR
+        while True:
             msg = client.read_text()
             client._log('Received', msg)
-            if not msg:
-                raise WebSocketError('Unexpected response: <empty>')
+            if msg == 'DONE':
+                return
             if msg.startswith('ERROR'):
                 raise WebSocketError(msg)
-            if msg != 'READY':
-                raise WebSocketError('Unexpected response: ' + msg)
 
-            sent = 0
-            with open(filepath, 'rb') as f:
-                while True:
-                    chunk = f.read(chunk_size)
-                    if not chunk:
-                        break
-                    upload_started = True
-                    client.send_binary(chunk)
-                    sent += len(chunk)
-                    if progress_cb:
-                        progress_cb(sent, size)
-                    client.drain_messages()
-                    if CHUNK_DELAY > 0:
-                        time.sleep(CHUNK_DELAY)
-
-            # Wait for DONE or ERROR
-            while True:
-                msg = client.read_text()
-                client._log('Received', msg)
-                if msg == 'DONE':
-                    return
-                if msg.startswith('ERROR'):
-                    raise WebSocketError(msg)
-
-        except UploadError:
-            raise
-        except (WebSocketError, OSError) as exc:
-            raise UploadError(str(exc), upload_started=upload_started) from exc
-        except Exception:
-            client.close()
-            raise
-        finally:
-            client.close()
+    except UploadError:
+        raise
+    except (WebSocketError, OSError) as exc:
+        raise UploadError(str(exc), upload_started=upload_started) from exc
+    finally:
+        client.close()
