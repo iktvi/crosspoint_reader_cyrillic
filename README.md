@@ -36,7 +36,7 @@ git clone https://github.com/iktvi/crosspoint_reader.git
 cd crosspoint_reader
 
 # Собрать ZIP с исходниками плагина
-# (исходники лежат в .extract/crosspoint-reader/; версия берётся из driver.py,
+# (исходники лежат в crosspoint-reader/; версия берётся из driver.py,
 #  в ZIP попадают только .py-файлы плагина и его README, без __pycache__)
 python build.py
 ```
@@ -82,7 +82,7 @@ python build.py
 ## Состав репозитория
 
 ```
-├── .extract/crosspoint-reader/   # исходники плагина
+├── crosspoint-reader/            # исходники плагина
 │   ├── driver.py                 #   главный драйвер устройства
 │   ├── config.py                 #   UI настроек
 │   ├── optimizer.py              #   оптимизация EPUB

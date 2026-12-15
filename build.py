@@ -1,4 +1,4 @@
-"""Сборка релизного ZIP плагина из исходников в .extract/crosspoint-reader/.
+"""Сборка релизного ZIP плагина из исходников в crosspoint-reader/.
 
 Версия берётся из driver.py (поле `version`), имя архива —
 CrossPoint_Reader_v<maj>.<min>.<patch>.zip.
@@ -10,7 +10,7 @@ import re
 import zipfile
 from pathlib import Path
 
-SRC = Path(__file__).parent / '.extract' / 'crosspoint-reader'
+SRC = Path(__file__).parent / 'crosspoint-reader'
 DRIVER = SRC / 'driver.py'
 
 EXTRA_FILES = ['README.md']  # не-.py файлы для включения в архив
